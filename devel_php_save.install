@@ -1,0 +1,46 @@
+
+<?php
+/**
+ * @file
+ * Install file for devel_php_save.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function devel_php_save_schema() {
+  $schema['devel_php_snippets'] = [
+    'description' => 'Snippets PHP sauvegardés pour Devel/PHP.',
+    'fields' => [
+      'id' => [
+        'type' => 'serial',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+      'label' => [
+        'type' => 'varchar',
+        'length' => 128,
+        'not null' => TRUE,
+        'default' => '',
+      ],
+      'code' => [
+        'type' => 'text',
+        'not null' => TRUE,
+      ],
+      'uid' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'unsigned' => TRUE,
+        'default' => 0,
+      ],
+      'created' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+      ],
+    ],
+    'primary key' => ['id'],
+  ];
+
+  return $schema;
+}

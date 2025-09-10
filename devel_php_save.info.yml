@@ -1,0 +1,9 @@
+
+name: 'Devel PHP Snippets'
+type: module
+description: 'Permet de sauvegarder et recharger des snippets PHP depuis la page Devel/PHP.'
+package: Development
+core_version_requirement: '^8 || ^9'
+dependencies:
+  - devel
+version: '1.0.0'

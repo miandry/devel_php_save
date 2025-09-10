@@ -1,0 +1,19 @@
+
+devel_php_save.snippets:
+  path: '/admin/development/php/snippets'
+  defaults:
+    _controller: '\Drupal\devel_php_save\Controller\SnippetController::list'
+    _title: 'Snippets PHP sauvegardés'
+  requirements:
+    _permission: 'access devel execute php'
+devel_php_save.snippets.delete:
+  path: '/admin/development/php/snippets/{id}/delete'
+  defaults:
+    _controller: '\Drupal\devel_php_save\Controller\SnippetController::delete'
+    _title: 'Supprimer un snippet'
+  requirements:
+    _permission: 'access devel execute php'
+  options:
+    parameters:
+      id:
+        type: integer

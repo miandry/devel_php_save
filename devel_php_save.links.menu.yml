@@ -1,0 +1,7 @@
+
+devel_php_save.admin:
+  title: 'Snippets PHP'
+  description: 'Gérer les snippets PHP sauvegardés.'
+  route_name: devel_php_save.snippets
+  parent: system.admin_config_development
+  weight: 100
