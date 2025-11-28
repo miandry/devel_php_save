@@ -1,121 +1,108 @@
-
 <?php
-/**
- * @file
- * Module hooks for devel_php_save.
- */
 
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 
 /**
- * Form alter to extend the Devel PHP execute form.
+ * Implements hook_form_alter().
  */
-function devel_php_save_form_alter(&$form, FormStateInterface $form_state, $form_id) {
-  if($form_id == "devel_execute_form"){
-  // Only show for users with permission to execute devel PHP.
-  if (!\Drupal::currentUser()->hasPermission('access devel execute php')) {
-    return;
-  }
+function devel_php_save_form_alter(array &$form, FormStateInterface $form_state, $form_id) {
+  if ($form_id === "devel_execute_form") {
+    // Utilisation du service de stockage.
+    $storage = \Drupal::service('devel_php_save.snippet_storage');
 
-  // Add a field to name the snippet.
-  $form['snippet_label'] = [
-    '#type' => 'textfield',
-    '#title' => t('Nom du snippet'),
-    '#description' => t('Donne un nom pour sauvegarder ce code.'),
-    '#maxlength' => 128,
-    '#weight' => 1,
-  ];
+    if (!$storage->hasSavePermission()) {
+      return;
+    }
 
-  // Add a save button.
-  $form['actions']['save_snippet'] = [
-    '#type' => 'submit',
-    '#value' => t('Enregistrer le snippet'),
-    '#submit' => ['devel_php_save_save_snippet_submit'],
-    '#weight' => 2,
-  ];
+    // UX Improvement: Utiliser un fieldset 'details' pour un meilleur regroupement.
+    $form['snippet_options'] = [
+      '#type' => 'details',
+      '#title' => t('Sauvegarder en tant que Snippet'),
+      '#open' => TRUE,
+      '#weight' => 0,
+      '#tree' => TRUE,
+    ];
 
-  $form['actions']['goto_snippets'] = [
-    '#type' => 'submit',
-    '#value' => t('Voir les snippets'),
-    '#submit' => ['devel_php_save_goto_snippets_submit'],
-    // On ne veut pas valider le formulaire, juste rediriger.
-    '#weight' => 101,
-  ];
+    $form['snippet_options']['snippet_label'] = [
+      '#type' => 'textfield',
+      '#title' => t('Nom du snippet'),
+      '#description' => t('Donnez un nom clair pour sauvegarder ce code.'),
+      '#maxlength' => 128,
+      '#required' => FALSE,
+    ];
 
+    $form['snippet_options']['save_snippet'] = [
+      '#type' => 'submit',
+      // UX Improvement: Texte plus clair.
+      '#value' => t('Enregistrer & Exécuter le snippet'), 
+      '#submit' => ['devel_php_save_save_snippet_submit'],
+      '#weight' => 2,
+    ];
 
-  // If a snippet_id is present in the query, preload the code.
-  $id = \Drupal::request()->query->get('snippet_id');
-  if (!empty($id) && is_numeric($id)) {
-    $snippet = \Drupal::database()->select('devel_php_snippets', 's')
-      ->fields('s', ['code'])
-      ->condition('id', $id)
-      ->execute()
-      ->fetchField();
-    if ($snippet !== FALSE) {
-      // Prefill the code textarea. We must detect the exact field name used by
-      // Devel's form — commonly it's 'code'. We'll set it if available.
+    // UX Improvement: Utiliser un lien au lieu d'un bouton de soumission.
+    $form['actions']['goto_snippets'] = [
+      '#type' => 'link',
+      '#title' => t('Gérer les snippets sauvegardés'),
+      '#url' => Url::fromRoute('devel_php_save.snippets'),
+      '#attributes' => ['class' => ['button', 'button--secondary']],
+      '#weight' => 101,
+    ];
 
-      if (isset($form['execute']['code'])) {
+    // Preload snippet if ID is in the query.
+    $id = \Drupal::request()->query->get('snippet_id');
+    if (!empty($id)) {
+      $snippet = $storage->loadSnippet($id);
+      if ($snippet !== FALSE && isset($form['execute']['code'])) {
         $form['execute']['code']['#default_value'] = $snippet;
+        // UX Improvement: Notification de chargement.
+        \Drupal::messenger()->addStatus(t('Snippet ID @id chargé. N\'oubliez pas de le nommer à nouveau si vous le modifiez et le sauvegardez.', ['@id' => $id]));
       }
     }
   }
- }
 }
-/**
- * Submit handler pour rediriger vers la page des snippets.
- */
-function devel_php_save_goto_snippets_submit(array &$form, FormStateInterface $form_state) {
-  $url = Url::fromRoute('devel_php_save.snippets');
-  $form_state->setRedirectUrl($url);
-}
+
 /**
  * Submit handler to save a snippet.
  */
 function devel_php_save_save_snippet_submit(array &$form, FormStateInterface $form_state) {
-  // Ensure the user has permission.
-  if (!\Drupal::currentUser()->hasPermission('access devel execute php')) {
-    drupal_set_message(t('Permission refusée.'), 'error');
+  $storage = \Drupal::service('devel_php_save.snippet_storage');
+  $messenger = \Drupal::messenger();
+  
+  if (!$storage->hasSavePermission()) {
+    $messenger->addError(t('Permission refusée.'));
     return;
   }
 
+  // Récupération des valeurs.
+  $snippet_options = $form_state->getValue('snippet_options');
   $code = $form_state->getValue('code');
-  $label = $form_state->getValue('snippet_label') ?: 'Snippet ' . date('Y-m-d H:i');
+  $label = $snippet_options['snippet_label'];
 
-  // Clean leading PHP open tag if present.
-  $code = preg_replace('/^\s*<\?(php)?/i', '', $code);
-
-  // Syntax check using token_get_all fallback.
+  // Vérification de syntaxe.
   $check = devel_php_save_syntax_check($code);
   if ($check !== TRUE) {
-    \Drupal::messenger()->addMessage(t('Erreur de syntaxe détectée: @err', ['@err' => $check]), 'error');
+    // UX Improvement: Affiche l'erreur et empêche la sauvegarde.
+    $messenger->addError(t('Erreur de syntaxe détectée. Le snippet n\'a PAS été enregistré: @err', ['@err' => $check]));
+    $form_state->setRebuild();
     return;
   }
 
-  // Insert into DB.
-  \Drupal::database()->insert('devel_php_snippets')
-    ->fields([
-      'label' => $label,
-      'code' => $code,
-      'uid' => \Drupal::currentUser()->id(),
-      'created' => REQUEST_TIME,
-    ])
-    ->execute();
-
-    \Drupal::messenger()->addMessage(t('Snippet sauvegardé: @label', ['@label' => $label]));
+  try {
+    $storage->saveSnippet($label, $code);
+    $messenger->addStatus(t('Snippet sauvegardé: @label. Le code est maintenant exécuté.', ['@label' => $label]));
+  }
+  catch (\Exception $e) {
+    $messenger->addError($e->getMessage());
+  }
 }
 
 /**
- * Simple PHP syntax check using token_get_all(). Returns TRUE on ok, or
- * an error message string on parse error.
+ * Simple PHP syntax check using token_get_all().
  */
 function devel_php_save_syntax_check($code) {
-  // Prepend an opening tag to parse tokens properly.
   $wrapped = "<?php\n" . $code;
   try {
-    // token_get_all does not throw ParseError on its own, but if the code is
-    // badly malformed we attempt to parse tokens and catch errors.
     token_get_all($wrapped);
     return TRUE;
   }
@@ -123,7 +110,6 @@ function devel_php_save_syntax_check($code) {
     return $e->getMessage();
   }
   catch (\Throwable $e) {
-    // Some hosts may not allow token parsing — return the message.
     return $e->getMessage();
   }
 }

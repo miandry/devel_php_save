@@ -1,9 +1,9 @@
-
 name: 'Devel PHP Snippets'
 type: module
 description: 'Permet de sauvegarder et recharger des snippets PHP depuis la page Devel/PHP.'
 package: Development
-core_version_requirement: '^8 || ^9'
+core_version_requirement: '^9 || ^10 || ^11'
 dependencies:
-  - devel
-version: '1.0.0'
+  - drupal:devel
+configure: devel_php_save.snippets
+version: '1.0.1'

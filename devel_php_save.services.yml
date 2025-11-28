@@ -1,0 +1,12 @@
+services:
+  devel_php_save.snippet_storage:
+    class: Drupal\devel_php_save\SnippetStorage
+    arguments: ['@database', '@current_user']
+
+  devel_php_save.controller:
+    class: Drupal\devel_php_save\Controller\SnippetController
+    arguments: ['@devel_php_save.snippet_storage', '@date.formatter']
+
+  devel_php_save.delete_form:
+    class: Drupal\devel_php_save\Form\SnippetDeleteForm
+    arguments: ['@devel_php_save.snippet_storage']

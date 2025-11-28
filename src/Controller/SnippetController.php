@@ -1,62 +1,77 @@
 <?php
 
 namespace Drupal\devel_php_save\Controller;
+
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-
-
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Drupal\devel_php_save\SnippetStorage;
+use Drupal\Core\Datetime\DateFormatterInterface;
 
 class SnippetController extends ControllerBase {
+
+  protected $snippetStorage;
+  protected $dateFormatter;
+
+  // Injection des dépendances.
+  public function __construct(SnippetStorage $snippet_storage, DateFormatterInterface $date_formatter) {
+    $this->snippetStorage = $snippet_storage;
+    $this->dateFormatter = $date_formatter;
+  }
+
+  public static function create(ContainerInterface $container) {
+    return new static(
+      $container->get('devel_php_save.snippet_storage'),
+      $container->get('date.formatter')
+    );
+  }
+
   public function list() {
     $header = ['ID', 'Nom', 'Créé le', 'Actions'];
     $rows = [];
 
-    $result = \Drupal::database()->select('devel_php_snippets', 's')
-      ->fields('s', ['id', 'label', 'created'])
-      ->orderBy('created', 'DESC')
-      ->execute();
+    $result = $this->snippetStorage->loadAllSnippets();
 
     foreach ($result as $row) {
       $load_url = Url::fromUserInput('/devel/php', ['query' => ['snippet_id' => $row->id]]);
-      $load_link = Link::fromTextAndUrl($this->t('Charger'), $load_url)->toString();
-
-      $delete_url = Url::fromRoute('devel_php_save.snippets.delete', ['id' => $row->id]);
-      $delete_link = Link::fromTextAndUrl($this->t('Supprimer'), $delete_url)->toString();
-
+      // Utilisation du formulaire de confirmation pour la suppression.
+      $delete_url = Url::fromRoute('devel_php_save.snippets.delete_form', ['id' => $row->id]);
 
       $rows[] = [
         $row->id,
         $row->label,
-        date('Y-m-d H:i', $row->created),
-        ['data' => ['#markup' => $load_link . ' | ' . $delete_link]],
+        // UX Improvement: Affichage du temps écoulé (ex: "il y a 5 minutes").
+        $this->dateFormatter->formatTimeDiffSince($row->created),
+        [
+          'data' => [
+            // UX Improvement: Utiliser le type de rendu 'operations' pour les liens d'action.
+            '#type' => 'operations', 
+            '#links' => [
+              'load' => ['title' => $this->t('Charger & Exécuter'), 'url' => $load_url],
+              'delete' => ['title' => $this->t('Supprimer'), 'url' => $delete_url],
+            ],
+          ],
+        ],
       ];
     }
 
-    return [
+    // UX Improvement: Ajout d'un lien 'Créer' en haut de la liste.
+    $build['add_link'] = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['clearfix', 'devel-php-save-add-link']],
+      'link' => Link::fromTextAndUrl($this->t('Créer un nouveau snippet'), Url::fromUserInput('/devel/php'))->toRenderable(),
+    ];
+
+    $build['table'] = [
       '#type' => 'table',
       '#header' => $header,
       '#rows' => $rows,
-      '#empty' => $this->t('Aucun snippet sauvegardé.'),
+      '#empty' => $this->t('Aucun snippet sauvegardé. Allez sur @devel_php_link pour en créer un.', [
+        '@devel_php_link' => Link::fromTextAndUrl($this->t('la page Devel/PHP'), Url::fromUserInput('/devel/php'))->toString(),
+      ]),
     ];
-  }
-
-    /**
-   * Supprimer un snippet par ID.
-   */
-  public function delete($id) {
-    $deleted = \Drupal::database()->delete('devel_php_snippets')
-      ->condition('id', (int) $id)
-      ->execute();
-
-    if ($deleted) {
-      $this->messenger()->addStatus($this->t('Snippet supprimé.'));
-    }
-    else {
-      $this->messenger()->addError($this->t('Snippet introuvable.'));
-    }
-
-    return new RedirectResponse(Url::fromRoute('devel_php_save.snippets')->toString());
+    
+    return $build;
   }
 }
